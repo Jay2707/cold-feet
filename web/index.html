@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cold Feet churn finder</title>
+<meta name="claude:search" content="Cold Feet is a customer churn prediction tool. Drop in a customer table or an order log as CSV, Excel or JSON; it reads the columns, removes the useless ones, builds new ones, trains a model in the browser, tests it and scores every customer with reasons. A 3D crowd turns cold from the feet up as risk rises. Includes column cards, a customer list with what-if, a campaign planner and a guessing game. Bright blue, pink and yellow blocks. Also: AutoML, churn model, retention tool, XGBoost, SHAP.">
+<meta name="description" content="Drop in your customer file and see who is about to leave, and why.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav aria-label="Sections">
+  <a class="brand" href="#top"><img src="icon.svg" alt="" width="36" height="36">Cold Feet</a>
+  <span><a href="#columns">Columns</a><a href="#results">Accuracy</a><a href="#drivers">Reasons</a><a href="#customers">Customers</a><a href="#plan">Plan</a><a href="#game">Play</a><a href="#proof">Proof</a></span>
+  <label class="button" for="file">Add your file</label>
+</nav>
+
+<header id="top">
+  <div class="stage" id="stage" data-view="0">
+    <canvas id="crowd" aria-hidden="true"></canvas>
+    <b class="label" id="label-front" aria-hidden="true">Riskiest tenth</b><b class="label" id="label-back" aria-hidden="true">Safest tenth</b>
+  </div>
+  <div class="intro">
+    <h1>Find the customers with cold feet</h1>
+    <p>Add your customer file in the format you already have. Cold Feet reads the columns, drops the useless ones, builds better ones, and tells you who is about to leave and why.</p>
+    <label class="drop" id="drop" for="file"><input type="file" id="file" accept=".csv,.tsv,.txt,.xlsx,.json,.jsonl,.ndjson,.gz"><b>Drop your file here, or choose one</b><span>CSV, Excel, JSON or gzip. It is read on this device and never uploaded.</span></label>
+    <p class="samples">No file to hand? <button type="button" id="s-telecom" data-sample="telecom">Telecom customers</button> <button type="button" id="s-shop" data-sample="shop">Shop orders</button></p>
+    <div class="status" id="status" role="status" aria-live="polite"><p id="now">Loading the telecom sample</p><i class="bar"><i id="bar"></i></i><ol id="steps"></ol><div id="outcome" hidden></div></div>
+  </div>
+  <div class="views">
+    <fieldset class="pick" id="views"><legend>Look at the test customers</legend><label><input type="radio" name="view" id="v-0" value="0" checked><span>Mixed</span></label><label><input type="radio" name="view" id="v-1" value="1"><span>By risk</span></label><label><input type="radio" name="view" id="v-2" value="2"><span>Who left</span></label><label><input type="radio" name="view" id="v-3" value="3"><span>Campaign</span></label></fieldset>
+    <p class="key"><span><i class="fill"></i>The higher the blue, the higher the risk</span><span class="gone"><i></i>Left</span><span class="lit"><i></i>Contacted</span></p>
+  </div>
+  <form class="campaign" id="campaign" hidden>
+    <h2>Run a campaign</h2>
+    <p>Contact some of these customers with an offer, then see who stays. Try the riskiest first, then the same number at random.</p>
+    <fieldset class="pick"><legend>Who to contact</legend><label><input type="radio" name="by" id="c-model" checked><span>The riskiest</span></label><label><input type="radio" name="by" id="c-random"><span>At random</span></label></fieldset>
+    <label for="c-contact">Contact <b id="c-contact-out"></b><input type="range" id="c-contact" min="1" max="50" value="10"></label>
+    <label for="c-save">Offer works on <b id="c-save-out"></b><input type="range" id="c-save" min="5" max="90" value="40"></label>
+    <button class="button" id="c-go">Run it</button>
+    <div class="versus" id="c-result" aria-live="polite"></div>
+  </form>
+</header>
+
+<main id="main" hidden>
+<section class="white" id="columns">
+  <h2 id="k-title"></h2>
+  <p class="lead" id="k-lead"></p>
+  <form class="setup" id="setup"></form>
+  <details class="peek"><summary>See the first rows of the file</summary><div class="scroll"><table id="preview"></table></div></details>
+  <div class="tools"><fieldset class="pick" id="k-show"><legend>Show</legend></fieldset><label for="k-find">Find a column<input type="search" id="k-find" autocomplete="off"></label></div>
+  <div class="cards" id="k-cards"></div>
+  <p><button type="button" id="k-more" hidden></button></p>
+  <div class="again" id="again" hidden><span id="again-say"></span><button type="button" class="button" id="again-go">Train again</button><button type="button" id="again-undo">Undo</button></div>
+</section>
+
+<section class="blue" id="results">
+  <h2 id="r-title"></h2>
+  <p class="lead" id="r-lead"></p>
+  <div class="split wide">
+    <figure><figcaption><b>Leavers reached, by share of customers contacted</b></figcaption>
+      <svg id="gains-chart" height="340" role="img" aria-label="Share of leavers reached by the model against random contact"></svg>
+      <label for="r-share">Contact the riskiest <b id="r-share-out"></b><input type="range" id="r-share" min="1" max="100" value="10"></label>
+      <p class="reading" id="r-reading" aria-live="polite"></p>
+      <p class="key"><span><i class="m"></i>Model</span><span><i class="r"></i>At random</span></p>
+      <details><summary>See the numbers</summary><div class="scroll"><table id="gains-table"></table></div></details></figure>
+    <div>
+      <figure><figcaption><b>How often it picks the right one</b>Take one customer who left and one who stayed. This is how often the model gives the leaver the higher risk. Guessing gets 50%.</figcaption><div class="bars" id="compare"></div><p class="small" id="r-margin"></p></figure>
+      <figure class="cal"><figcaption><b>Said against what happened</b>Ten groups of customers, safest to riskiest.</figcaption><div class="calibration" id="calibration"></div><p class="key"><span><i class="m"></i>Said</span><span><i class="a"></i>Happened</span></p></figure>
+    </div>
+  </div>
+</section>
+
+<section class="ice" id="drivers">
+  <h2 id="d-title"></h2>
+  <p class="lead">Each bar is the share who left in that group, from your own data. These are patterns, not proof of cause.</p>
+  <div class="drivers" id="d-cards"></div>
+</section>
+
+<section class="white" id="customers">
+  <h2 id="p-title"></h2>
+  <p class="lead" id="p-lead"></p>
+  <div class="actions"><button type="button" class="button" id="p-save">Download every score</button><button type="button" id="p-copy">Copy this list</button><label class="button plain" for="fresh">Score a new file<input type="file" id="fresh" accept=".csv,.tsv,.txt,.xlsx,.json,.jsonl,.ndjson,.gz"></label><span id="p-say" role="status"></span></div>
+  <textarea id="p-text" readonly hidden aria-label="The list as CSV"></textarea>
+  <div class="desk">
+    <div class="browse">
+      <div class="tools"><label for="p-find">Find a customer<input type="search" id="p-find" autocomplete="off"></label><label for="p-sort">Sort by<select id="p-sort"><option value="risk">Highest risk</option><option value="money">Most money at stake</option></select></label></div>
+      <div class="list" role="listbox" id="queue" aria-label="Customers at risk" tabindex="0"></div>
+    </div>
+    <article class="card" aria-live="polite">
+      <div class="score"><div><span id="who"></span><strong id="risk"></strong><span id="versus"></span></div><p id="group"></p></div>
+      <div class="track" aria-hidden="true"><i id="walker"><svg viewBox="0 0 24 34"><circle cx="12" cy="7" r="6"/><path d="M2 34c0-13 3-18 10-18s10 5 10 18z"/></svg></i><span>Stays</span><span>Leaves</span></div>
+      <h3>Why this score</h3>
+      <div class="reasons" id="reasons"></div>
+      <h3>What if something changed?</h3>
+      <form class="whatif" id="whatif"></form>
+      <p class="actions"><button type="button" class="button" id="w-best">Find the best single change</button><button type="button" id="w-reset">Undo changes</button></p>
+      <p id="w-found" role="status"></p>
+      <p class="small">This shows how the model responds. It does not prove the change would make them stay.</p>
+    </article>
+  </div>
+</section>
+
+<section class="sun" id="plan">
+  <h2>What would a campaign be worth?</h2>
+  <p class="lead">A projection from the test customers and the numbers you set here. No campaign was run.</p>
+  <div class="sliders">
+    <label for="b-contact">Share contacted <b id="b-contact-out"></b><input type="range" id="b-contact" min="1" max="50" value="10"></label>
+    <label for="b-save">Leavers an offer keeps <b id="b-save-out"></b><input type="range" id="b-save" min="5" max="60" value="20"></label>
+    <label for="b-months">Extra payments from each <b id="b-months-out"></b><input type="range" id="b-months" min="1" max="24" value="6"></label>
+  </div>
+  <div class="sliders">
+    <label for="b-people">Customers to choose from<input type="number" id="b-people" min="100" step="1"></label>
+    <label for="b-cost">Cost of one contact<input type="number" id="b-cost" min="0" step="any"></label>
+    <label for="b-worth"><span id="b-worth-name"></span><input type="number" id="b-worth" min="0" step="any"></label>
+  </div>
+  <p class="best"><button type="button" class="button" id="b-best">Find the most profitable size</button><span id="b-note" role="status"></span></p>
+  <div class="figures" aria-live="polite">
+    <p><strong id="f-kept"></strong><span>customers kept</span></p><p><strong id="f-net"></strong><span id="f-net-note"></span></p><p><strong id="f-even"></strong><span id="f-even-note"></span></p><p><strong id="f-test"></strong><span>people in each half of a trial, to prove the offer works</span></p>
+  </div>
+  <figure><figcaption><b>Net value, by share contacted</b></figcaption><svg id="net-chart" height="300" role="img" aria-label="Net value of the campaign by share contacted"></svg><p class="key"><span><i class="m"></i>Riskiest first</span><span><i class="r"></i>At random</span></p></figure>
+</section>
+
+<section class="pink" id="game">
+  <h2>Can you beat the model?</h2>
+  <p class="lead">Two customers from the file that the model never learned from. One of them left. Pick who.</p>
+  <div class="score-line"><p>You<b id="g-you">0</b></p><ol id="g-seats" aria-hidden="true"></ol><p><b id="g-model">0</b>Model</p></div>
+  <div class="duel" id="duel"></div>
+  <div class="verdict"><p id="g-say" aria-live="polite"></p><button type="button" id="g-next" hidden>Next pair</button></div>
+</section>
+</main>
+
+<section class="black" id="proof">
+  <h2>Checked on more than this page</h2>
+  <p class="lead">The same engine, with no tuning for any of these files. The percentages say how often it gives a customer who left a higher risk than one who stayed, on customers it had not seen. Guessing gets 50%.</p>
+  <div class="tests" id="tests"></div>
+  <div class="columns">
+    <div><h3>What it takes in</h3><p>A table with one row per customer and a column that says who left. Or a log with one row per order, payment or visit: it needs a customer ID and a date, and a long silence counts as leaving. Commas, semicolons, tabs, decimal commas, currency signs and day-first dates are all handled.</p></div>
+    <div><h3>What it throws away</h3><p>IDs, constants, copies, free text, columns that give the answer away, and any column that does no better than a shuffled one. Every decision has a reason and a switch, so you can overrule it.</p></div>
+    <div><h3>What it cannot do</h3><p>It finds who is likely to leave, not who an offer would persuade. That needs a trial. In a log, a yearly plan can look like silence, so a table that says who left is better when you have one. Very large files are learned from in part (120,000 customers, or 8 million events in the browser). Every row of a customer table is still scored.</p></div>
+  </div>
+  <h3 class="cmd">Run it on a server</h3>
+  <p>The same engine works from the command line, for bigger files and nightly jobs. It needs Node and nothing else.</p>
+  <div class="code"><pre><code id="command">node cli.js customers.csv --score this-month.csv --out scored.csv</code></pre><button type="button" id="copy-command">Copy</button></div>
+</section>
+
+<footer class="ice">
+  <h2>Who has cold feet in your file?</h2>
+  <p><label class="button" for="file">Add your file</label></p>
+  <p class="small">Samples: Telco Customer Churn by IBM (Apache 2.0, made-up customers) and Online Retail II by Daqing Chen, UCI Machine Learning Repository (CC BY 4.0, real orders, summed up per invoice).</p>
+</footer>
+
+<div id="tip" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
