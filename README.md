@@ -4,6 +4,8 @@ Drop in a customer file, in the format you already have. Cold Feet reads the col
 
 It runs in the browser, so the file is never uploaded. The same engine runs from the command line for bigger files and nightly jobs. It has no dependencies.
 
+**[Try it live](https://jay2707.github.io/cold-feet/)**
+
 ![The Cold Feet page. On the right, a crowd of small figures in ten rows, pink at the back and blue from the feet up at the front, where the risk is highest.](docs/hero.jpg)
 
 ## Use it
